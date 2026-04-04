@@ -11,3 +11,4 @@ hugo:
   allowed_frontmatter_keys: []
   slug_strip_prefixes:
     cs/pl/java: "java-"
+    cs/java/core: "java-"
