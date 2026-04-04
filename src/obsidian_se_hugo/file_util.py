@@ -122,9 +122,8 @@ def copy_assets(
             base_filename = os.path.basename(asset_filename)
             image_dir = excalidraw_dir
         elif asset_filename.lower().endswith(".gif"):
-            # as gif file has markdown extension at end
-            # for now export to svg doesnt work properly, hence manually copying.
-            image_dir = content_images_destination_dir
+            # GIFs now go to regular images dir as no hugo post processing is done
+            image_dir = regular_images_dir
         else:
             image_dir = regular_images_dir
 
