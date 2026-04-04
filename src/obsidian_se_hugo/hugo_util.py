@@ -411,6 +411,20 @@ def copy_markdown_files_using_hugo_section(
     file_name_to_alternate_link_dict: dict[str, str] = {},
     slug_strip_prefixes: dict[str, str] = {},
 ):
+    # Pre-pass: collect per-file slug overrides from frontmatter `slug` field
+    slug_overrides: dict[str, str] = {}
+    for link in reachable_links:
+        file_path = file_name_to_path_dict.get(link + ".md")
+        if not file_path:
+            continue
+        try:
+            post = frontmatter.load(file_path)
+            if post.metadata.get("slug"):
+                slug_overrides[link] = str(post.metadata["slug"])
+                logging.info(f"Slug override: {link} -> {slug_overrides[link]}")
+        except Exception:
+            pass
+
     for link in reachable_links:
         logging.info(f"Converting ({link}) to hugo format")
         file_path = file_name_to_path_dict[link + ".md"]
@@ -418,8 +432,11 @@ def copy_markdown_files_using_hugo_section(
         if not notes_destination_dir:
             # non publishable links
             continue
-        slug = slugify_filename(link)
-        slug = _strip_slug_prefix(slug, notes_destination_dir, slug_strip_prefixes)
+        if link in slug_overrides:
+            slug = slug_overrides[link]
+        else:
+            slug = slugify_filename(link)
+            slug = _strip_slug_prefix(slug, notes_destination_dir, slug_strip_prefixes)
         new_file_name = slug + ".md"
         new_path = os.path.join(hugo_content_dir, notes_destination_dir, new_file_name)
         convert_markdown_file_to_hugo_format(
