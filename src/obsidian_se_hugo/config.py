@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 
 @dataclass
@@ -16,6 +16,8 @@ class HugoConfig:
     manual_content_dir: str
     content_dir: str
     content_images_dir: str
+    # Map of hugo_section_path -> prefix to strip from slugs, e.g. {"cs/pl/java": "java-"}
+    slug_strip_prefixes: dict = field(default_factory=dict)
 
     def __post_init__(self):
         # Convert list to set if it's not already a set

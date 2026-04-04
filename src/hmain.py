@@ -94,6 +94,7 @@ def main():
         file_name_to_path_dict,
         config.hugo.allowed_frontmatter_keys,
         file_name_to_alternate_link_dict,
+        slug_strip_prefixes=config.hugo.slug_strip_prefixes,
     )
 
     copy_assets(

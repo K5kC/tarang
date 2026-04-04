@@ -379,6 +379,15 @@ def slugify_section(input: str) -> str:
     return output
 
 
+def _strip_slug_prefix(slug: str, hugo_section: str, slug_strip_prefixes: dict[str, str]) -> str:
+    """Strip a configured course prefix from slug if the section matches a configured path."""
+    for section_path, prefix in slug_strip_prefixes.items():
+        if hugo_section == section_path or hugo_section.startswith(section_path + "/"):
+            if slug.startswith(prefix):
+                return slug[len(prefix):]
+    return slug
+
+
 def copy_markdown_files_in_hugo_format(
     reachable_links: set[str],
     notes_destination_dir: str,
@@ -400,16 +409,18 @@ def copy_markdown_files_using_hugo_section(
     file_name_to_path_dict: dict[str, str],
     allowed_keys=set[str](),
     file_name_to_alternate_link_dict: dict[str, str] = {},
+    slug_strip_prefixes: dict[str, str] = {},
 ):
     for link in reachable_links:
         logging.info(f"Converting ({link}) to hugo format")
         file_path = file_name_to_path_dict[link + ".md"]
-        new_file_name = slugify_filename(link)
-        new_file_name = new_file_name + ".md"
         notes_destination_dir = get_hugo_section(file_path)
         if not notes_destination_dir:
             # non publishable links
             continue
+        slug = slugify_filename(link)
+        slug = _strip_slug_prefix(slug, notes_destination_dir, slug_strip_prefixes)
+        new_file_name = slug + ".md"
         new_path = os.path.join(hugo_content_dir, notes_destination_dir, new_file_name)
         convert_markdown_file_to_hugo_format(
             file_path,
