@@ -30,6 +30,7 @@ default_allowed_frontmatter_keys_in_hugo = {
     "curated_list_map",
     "problem_links",
     "related_problems",
+    "weight",
 }
 
 topic_to_category = {
