@@ -174,7 +174,8 @@ def replace_wikilinks_with_markdown_links(
         # Resolve slug using the same priority as the output filename:
         # 1. per-file slug override, 2. prefix strip, 3. plain slugify
         outgoing_file_path = file_name_to_path_dict.get(link + ".md")
-        outgoing_hugo_section = get_hugo_section(outgoing_file_path) if outgoing_file_path else ""
+        is_asset = outgoing_file_path and outgoing_file_path.endswith(".excalidraw.md")
+        outgoing_hugo_section = get_hugo_section(outgoing_file_path) if outgoing_file_path and not is_asset else ""
         link_slug = resolve_slug(link, outgoing_hugo_section or "", slug_strip_prefixes, slug_overrides)
         section_slug = slugify_section(section) if section else ""
 
@@ -210,25 +211,13 @@ def replace_wikilinks_with_markdown_links(
         else:
             section_slug = "/" + section_slug if section_slug else ""
 
-            current_file_hugo_section = (
-                get_hugo_section(input_file_path) if input_file_path else None
-            )
             # outgoing_file_path and outgoing_hugo_section already computed above
-
-            def is_cs_problems(section):
-                return section and section.startswith("cs/problems")
-
-            if (
-                outgoing_hugo_section
-                and not (
-                    is_cs_problems(outgoing_hugo_section)
-                    and is_cs_problems(current_file_hugo_section)
-                )
-                and outgoing_hugo_section != current_file_hugo_section
-            ):
-                if is_cs_problems(outgoing_hugo_section):
+            if outgoing_hugo_section:
+                if outgoing_hugo_section.startswith("cs/problems"):
+                    # Problems are served flat at /cs/problems/ regardless of source subdirectory
                     hugo_link = f"/cs/problems/{link_slug}.md{section_slug}"
                 else:
+                    # Always use absolute path — avoids ambiguity when same slug exists in multiple courses
                     hugo_link = f"/{outgoing_hugo_section}/{link_slug}.md{section_slug}"
             else:
                 hugo_link = f"{link_slug}.md{section_slug}"
@@ -392,6 +381,23 @@ def _strip_slug_prefix(slug: str, hugo_section: str, slug_strip_prefixes: dict[s
             if slug.startswith(prefix):
                 return slug[len(prefix):]
     return slug
+
+
+def resolve_slug(
+    note_name: str,
+    hugo_section: str,
+    slug_strip_prefixes: dict[str, str],
+    slug_overrides: dict[str, str],
+) -> str:
+    """Resolve the final URL slug for a note via 3-tier priority:
+    1. Per-file override  (slug frontmatter field)
+    2. Auto-strip prefix  (slug_strip_prefixes config)
+    3. Plain slugified filename
+    """
+    if note_name in slug_overrides:
+        return slug_overrides[note_name]
+    slug = slugify_filename(note_name)
+    return _strip_slug_prefix(slug, hugo_section, slug_strip_prefixes)
 
 
 def copy_markdown_files_in_hugo_format(
