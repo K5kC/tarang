@@ -135,6 +135,8 @@ def replace_wikilinks_with_markdown_links(
     file_name_to_alternate_link_dict: dict[str, str] = {},
     input_file_path: str = "",
     file_name_to_path_dict: dict[str, str] = {},
+    slug_strip_prefixes: dict[str, str] = {},
+    slug_overrides: dict[str, str] = {},
 ) -> str:
     # Function to convert wiki link to Hugo format
     def is_inside_code_block(start_index: int, end_index: int, text: str) -> bool:
@@ -169,7 +171,11 @@ def replace_wikilinks_with_markdown_links(
             external_link = file_name_to_alternate_link_dict[link]
             return f"[{alias}]({external_link})"
 
-        link_slug = slugify_filename(link)
+        # Resolve slug using the same priority as the output filename:
+        # 1. per-file slug override, 2. prefix strip, 3. plain slugify
+        outgoing_file_path = file_name_to_path_dict.get(link + ".md")
+        outgoing_hugo_section = get_hugo_section(outgoing_file_path) if outgoing_file_path else ""
+        link_slug = resolve_slug(link, outgoing_hugo_section or "", slug_strip_prefixes, slug_overrides)
         section_slug = slugify_section(section) if section else ""
 
         if section_slug:
@@ -207,11 +213,7 @@ def replace_wikilinks_with_markdown_links(
             current_file_hugo_section = (
                 get_hugo_section(input_file_path) if input_file_path else None
             )
-            outgoing_file_name = link + ".md"
-            outgoing_file_path = file_name_to_path_dict.get(outgoing_file_name)
-            outgoing_hugo_section = None
-            if outgoing_file_path and os.path.exists(outgoing_file_path):
-                outgoing_hugo_section = get_hugo_section(outgoing_file_path)
+            # outgoing_file_path and outgoing_hugo_section already computed above
 
             def is_cs_problems(section):
                 return section and section.startswith("cs/problems")
@@ -310,6 +312,8 @@ def convert_markdown_file_to_hugo_format(
     allowed_keys: set[str] = set(),
     file_name_to_alternate_link_dict: dict[str, str] = {},
     file_name_to_path_dict: dict[str, str] = {},
+    slug_strip_prefixes: dict[str, str] = {},
+    slug_overrides: dict[str, str] = {},
 ) -> None:
     post = frontmatter.load(input_file_path)
     try:
@@ -325,6 +329,8 @@ def convert_markdown_file_to_hugo_format(
         file_name_to_alternate_link_dict,
         input_file_path,
         file_name_to_path_dict,
+        slug_strip_prefixes,
+        slug_overrides,
     )
     # replace youtube links with hugo format
     new_content = replace_youtube_links_with_hugo_format_links(new_content)
@@ -445,4 +451,6 @@ def copy_markdown_files_using_hugo_section(
             allowed_keys,
             file_name_to_alternate_link_dict,
             file_name_to_path_dict=file_name_to_path_dict,
+            slug_strip_prefixes=slug_strip_prefixes,
+            slug_overrides=slug_overrides,
         )
