@@ -337,6 +337,15 @@ def convert_markdown_file_to_hugo_format(
 
     post.content = new_content
 
+    output_dir = os.path.dirname(output_file_path)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+
+    if os.path.exists(output_file_path):
+        logging.warning(
+            f"Overwriting existing file (possible duplicate _index): {output_file_path}"
+        )
+
     with open(output_file_path, "w", encoding="utf-8") as output_file:
         # Manually serialize the front matter and content
         front_matter_str = frontmatter.dumps(post)
