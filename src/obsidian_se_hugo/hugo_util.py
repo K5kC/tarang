@@ -54,7 +54,11 @@ def change_front_matter(
     file_name_to_path_dict: dict[str, str],
 ) -> None:
     if "title" not in post.metadata:
-        raise ValueError(f"Title is missing in front matter in {input_file_path}")
+        h1_match = re.search(r'^#\s+(.+)', post.content, re.MULTILINE)
+        if h1_match:
+            post.metadata["title"] = h1_match.group(1).strip()
+        else:
+            raise ValueError(f"Title is missing in front matter in {input_file_path}")
 
     post.metadata["draft"] = False
     if "published" in post.metadata:
