@@ -60,6 +60,12 @@ def change_front_matter(
         else:
             raise ValueError(f"Title is missing in front matter in {input_file_path}")
 
+    # hugo_title overrides the displayed title without touching `title`, which
+    # Obsidian's linter force-syncs to the filename on every save.
+    if post.metadata.get("hugo_title"):
+        post.metadata["title"] = post.metadata["hugo_title"]
+        del post.metadata["hugo_title"]
+
     post.metadata["draft"] = False
     if "published" in post.metadata:
         del post.metadata["published"]
