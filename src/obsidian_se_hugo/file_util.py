@@ -76,17 +76,25 @@ def create_file_name_to_path_dictionary(directory: str) -> dict[str, Path]:
     return file_dict
 
 
+KNOWN_ASSET_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".excalidraw")
+
+
 def has_extension(file_name):
-    """Checks if a string has a file extension using regex.
+    """Checks if a string ends with a known asset file extension.
+
+    Only matches a fixed set of asset extensions (images, excalidraw) rather
+    than treating any dot as an extension separator via os.path.splitext,
+    since wiki-link targets that start with a digit-dot prefix (e.g.
+    "6.Some Note Title") would otherwise be misdetected as having an
+    extension and get treated as an image asset instead of a page link.
 
     Args:
-        file_string: The string to check for an extension.
+        file_name: The string to check for an extension.
 
     Returns:
-        True if the string has an extension, False otherwise.
+        True if the string ends with a known asset extension, False otherwise.
     """
-    _, ext = os.path.splitext(file_name)
-    return ext != ""
+    return file_name.lower().endswith(KNOWN_ASSET_EXTENSIONS)
 
 
 def create_directory_if_not_exists(dir_path: str, logger: logging.Logger = logging.getLogger(__name__)):
