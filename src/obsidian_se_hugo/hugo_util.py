@@ -305,6 +305,30 @@ def insert_related_problems(content: str) -> str:
     return new_content
 
 
+def strip_flagged_download_images(content: str) -> str:
+    """Hide raster embeds the author has flagged as downloaded/not original.
+
+    The vault keeps the embed (backlinks) next to a `<!-- TODO(user): ... -->`
+    comment saying the image is a download. Until that is replaced, leave the
+    image and the comment out of the generated site content.
+    """
+    todo = re.compile(r"<!--\s*TODO\(user\)")
+    flagged = re.compile(r"download|not an original|hash-named", re.I)
+    image = re.compile(r"^\s*!(\[\[[^\]]+\]\]|\[[^\]]*\]\([^)]*\))\s*$")
+    lines = content.split("\n")
+    drop: set[int] = set()
+    for i, line in enumerate(lines):
+        if not (todo.search(line) and flagged.search(line)):
+            continue
+        drop.add(i)
+        for j in range(max(0, i - 2), min(len(lines), i + 3)):
+            if image.match(lines[j]) and "excalidraw" not in lines[j].lower():
+                drop.add(j)
+                if j + 2 < len(lines) and re.match(r"^#{4,6} Figure \d", lines[j + 2]):
+                    drop.add(j + 2)
+    return "\n".join(l for k, l in enumerate(lines) if k not in drop)
+
+
 def convert_markdown_file_to_hugo_format(
     input_file_path: str,
     output_file_path: str,
@@ -322,6 +346,8 @@ def convert_markdown_file_to_hugo_format(
         raise e
 
     content = post.content
+    if (get_hugo_section(input_file_path) or "").startswith("cs/system-design"):
+        content = strip_flagged_download_images(content)
     # replace wikilinks with markdown links
     new_content = replace_wikilinks_with_markdown_links(
         content,
