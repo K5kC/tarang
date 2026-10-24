@@ -90,7 +90,7 @@ def change_front_matter(
     if "aliases" in post.metadata:
         aliases = post.metadata["aliases"]
         if aliases is not None and isinstance(aliases, list):
-            post.metadata["aliases"] = [slugify(alias) for alias in aliases]
+            post.metadata["aliases"] = [slugify(str(alias)) for alias in aliases if alias is not None]
 
     if (
         "related_problems" in post.metadata
@@ -236,6 +236,10 @@ def replace_wikilinks_with_markdown_links(
         # Here I'm assuming a hypothetical Hugo shortcode for links like: {{< link "url" "text" >}}
         return '[{}]({{{{< relref "{}" >}}}})'.format(alias, hugo_link)
 
+    # PlantUML wrapper notes (*.puml.md) have no renderer on the site and no hugo_section;
+    # drop the embed from the output instead of crashing the pull on the section lookup.
+    content = re.sub(r"!\[\[[^\]|]*\.puml(?:\|[^\]]*)?\]\]", "", content)
+
     return wiki_link_pattern.sub(wikilink_to_markdown_replacer, content)
 
 
@@ -305,7 +309,7 @@ def insert_related_problems(content: str) -> str:
     return new_content
 
 
-def strip_flagged_download_images(content: str) -> str:
+def strip_flagged_download_images(content: str, any_todo: bool = False) -> str:
     """Hide raster embeds the author has flagged as downloaded/not original.
 
     The vault keeps the embed (backlinks) next to a `<!-- TODO(user): ... -->`
@@ -313,7 +317,7 @@ def strip_flagged_download_images(content: str) -> str:
     image and the comment out of the generated site content.
     """
     todo = re.compile(r"<!--\s*TODO\(user\)")
-    flagged = re.compile(r"download|not an original|hash-named", re.I)
+    flagged = re.compile(r"." if any_todo else r"download|not an original|hash-named", re.I)
     image = re.compile(r"^\s*!(\[\[[^\]]+\]\]|\[[^\]]*\]\([^)]*\))\s*$")
     lines = content.split("\n")
     drop: set[int] = set()
@@ -346,8 +350,12 @@ def convert_markdown_file_to_hugo_format(
         raise e
 
     content = post.content
-    if (get_hugo_section(input_file_path) or "").startswith("cs/system-design"):
+    section = get_hugo_section(input_file_path) or ""
+    if section.startswith("cs/system-design"):
         content = strip_flagged_download_images(content)
+    elif section.startswith("cs/java"):
+        # every TODO(user) in the Java vault flags a non-original image
+        content = strip_flagged_download_images(content, any_todo=True)
     # replace wikilinks with markdown links
     new_content = replace_wikilinks_with_markdown_links(
         content,

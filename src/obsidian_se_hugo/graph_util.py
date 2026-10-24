@@ -45,6 +45,9 @@ def bfs(
             neighbors = []
             for hyperlink in outgoing_links:
                 link = hyperlink.link
+                if link.lower().endswith(".puml"):
+                    # PlantUML wrapper notes are not published; the embed is stripped at render time
+                    continue
                 has_ext = has_extension(link)
                 if has_ext:
                     reachable_assets.add(link)
