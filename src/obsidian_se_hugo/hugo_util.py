@@ -351,7 +351,7 @@ def convert_markdown_file_to_hugo_format(
 
     content = post.content
     section = get_hugo_section(input_file_path) or ""
-    if section.startswith("cs/system-design"):
+    if section.startswith(("cs/system-design", "cs/network")):
         content = strip_flagged_download_images(content)
     elif section.startswith("cs/java"):
         # every TODO(user) in the Java vault flags a non-original image
