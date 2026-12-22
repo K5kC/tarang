@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 import logging
+from pathlib import Path
 
 @dataclass
 class ObsidianConfig:
@@ -47,6 +48,14 @@ def load_config(config_file_path: str, logger: logging.Logger = logging.getLogge
 
     with open(config_file_path, "r") as config_file:
         config_data = yaml.safe_load(config_file)
+    # Resolve relative roots against the config, even when launched via a symlink.
+    base = Path(config_file_path).resolve().parent
+    for key in ("obsidian", "hugo"):
+        root = config_data[key]["root_path"]
+        if not isinstance(root, str) or not root.strip():
+            raise ValueError(f"Missing {key}.root_path")
+        config_data[key]["root_path"] = str((base / Path(root).expanduser()).resolve())
+
     obsidian_config = ObsidianConfig(**config_data["obsidian"])
     hugo_config = HugoConfig(**config_data["hugo"])
     logger.debug(f"Loaded configuration successfully: {config_data}")

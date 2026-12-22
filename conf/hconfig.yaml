@@ -1,7 +1,7 @@
 obsidian:
-  root_path: "/Users/kinshuk.chandra/lyf/scm/github/k2/apnotes2-ob/r"
+  root_path: "../../../k2/apnotes2-ob/r"
 hugo:
-  root_path: "/Users/kinshuk.chandra/lyf/scm/github/k2/k5kc-content"
+  root_path: "../../koshika"
   content_dir: "content"
   manual_content_dir: "manual-content"
   posts_dir: ""
