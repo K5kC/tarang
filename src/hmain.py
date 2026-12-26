@@ -11,7 +11,7 @@ from obsidian_se_hugo.export import run
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs="?", default="export",
-                        choices=("doctor", "validate", "export"))
+                        choices=("doctor", "validate", "diff", "export"))
     parser.add_argument("--config", default=Path(__file__).resolve().parents[1] / "conf/hconfig.yaml")
     args = parser.parse_args(argv)
     try:

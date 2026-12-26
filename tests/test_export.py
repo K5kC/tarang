@@ -111,3 +111,19 @@ class ExportTests(unittest.TestCase):
         with patch.object(Path, "rename", fail_once), self.assertRaisesRegex(OSError, "injected"):
             run(self.config, "export")
         self.assertEqual(self.snapshot(), before)
+
+    def test_raw_diff_only_reports_managed_relative_paths(self):
+        (self.old.parent / "database").mkdir()
+        (self.old.parent / "database/_index.md").write_text("different")
+        before = self.snapshot()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run(self.config, "diff")
+        report = out.getvalue()
+        self.assertIn("A content/cs/database/public.md", report)
+        self.assertIn("D content/cs/old.md", report)
+        self.assertIn("M content/cs/database/_index.md", report)
+        self.assertNotIn("content/other", report)
+        self.assertNotIn(str(self.root), report)
+        self.assertNotIn("hello", report)
+        self.assertEqual(self.snapshot(), before)

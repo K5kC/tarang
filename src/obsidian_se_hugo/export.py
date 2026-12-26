@@ -1,5 +1,6 @@
 """Stage a complete hierarchical export before touching managed Koshika directories."""
 
+import hashlib
 import os
 import shutil
 import tempfile
@@ -135,17 +136,43 @@ def install(layout: Layout, stage: Path) -> None:
     shutil.rmtree(backup)
 
 
+def manifest(root: Path, layout: Layout) -> dict[Path, bytes]:
+    result = {}
+    for tree in layout.trees:
+        if not (root / tree).exists():
+            continue
+        for file in checked_files(root / tree):
+            digest = hashlib.sha256()
+            with file.open("rb") as source:
+                for chunk in iter(lambda: source.read(128 * 1024), b""):
+                    digest.update(chunk)
+            result[file.relative_to(root)] = digest.digest()
+    return result
+
+
+def show_diff(layout: Layout, stage: Path) -> None:
+    print("Raw Tarang files before downstream problem flattening and PNG restoration:")
+    before = manifest(layout.site, layout)
+    after = manifest(stage, layout)
+    for path in sorted(before.keys() | after.keys()):
+        if before.get(path) != after.get(path):
+            status = "A" if path not in before else "D" if path not in after else "M"
+            print(status, path.as_posix())
+
+
 def run(config: Config, command: str) -> None:
     layout = inspect_layout(config)
     if command == "doctor":
         print(f"Configuration OK. {len(layout.trees)} managed directories.")
         return
-    if command not in ("validate", "export"):
+    if command not in ("validate", "diff", "export"):
         raise ValueError("Unknown command")
     write = command == "export"
     with tempfile.TemporaryDirectory(prefix=".tarang-", dir=layout.site if write else None) as tmp:
         stage = Path(tmp)
         notes, assets = build(config, layout, stage)
+        if command == "diff":
+            show_diff(layout, stage)
         if write:
             install(layout, stage)
         print(f"{command} OK. {notes} notes, {assets} assets.")
