@@ -1,0 +1,113 @@
+"""End-to-end staging checks with the real nested directory layout and fake sources."""
+
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from obsidian_se_hugo.config import load_config
+from obsidian_se_hugo.export import run
+
+
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.vault = self.root / "vault"
+        self.site = self.root / "site"
+        self.vault.mkdir()
+        self.config = load_config(Path(__file__).resolve().parents[1] / "conf/hconfig.yaml")
+        self.config.obsidian.root_path = str(self.vault)
+        self.config.hugo.root_path = str(self.site)
+        self.source = self.vault / "Public.md"
+        self.source.write_text("---\npublished: true\ntitle: Public\nhugo_section: cs/database\n---\nhello")
+        self.manual = self.site / "manual-content/cs/database/_index.md"
+        self.manual.parent.mkdir(parents=True)
+        self.manual.write_text("manual")
+        self.old = self.site / "content/cs/old.md"
+        self.old.parent.mkdir(parents=True)
+        self.old.write_text("old")
+        self.images = self.site / self.config.hugo.images_dir
+        self.images.mkdir(parents=True)
+        (self.images / "old.png").write_bytes(b"old")
+        self.other = self.site / "content/other"
+        self.other.symlink_to(self.manual)
+
+    def snapshot(self):
+        return {p.relative_to(self.site): p.read_bytes() if p.is_file() else None
+                for p in self.site.rglob("*")}
+
+    def test_read_only_checks_and_successful_export(self):
+        before = self.snapshot()
+        self.source.write_text(self.source.read_text() + " ![[Picture.png]]")
+        (self.vault / "Picture.png").write_bytes(b"png")
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(self.config, "doctor")
+            run(self.config, "validate")
+            self.assertEqual(self.snapshot(), before)
+            run(self.config, "export")
+        self.assertFalse(self.old.exists())
+        self.assertEqual(self.other.read_text(), "manual")
+        self.assertTrue(self.other.is_symlink())
+        self.assertEqual((self.site / "content/cs/database/_index.md").read_text(), "manual")
+        self.assertIn("hello", (self.site / "content/cs/database/public.md").read_text())
+        self.assertEqual((self.images / "regular/picture.png").read_bytes(), b"png")
+        self.assertFalse((self.images / "old.png").exists())
+
+    def test_late_failure_does_not_disturb_existing_content_or_assets(self):
+        before = self.snapshot()
+        self.source.write_text(self.source.read_text() + " ![[Missing.png]]")
+        with self.assertRaisesRegex(ValueError, "Missing asset"):
+            run(self.config, "export")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_all_manual_conflicts_reported_together(self):
+        before = self.snapshot()
+        for name in ("One", "Two"):
+            (self.vault / f"{name}.md").write_text(
+                f"---\npublished: true\nhugo_section: cs/database\nslug: _index\n---\n# {name}")
+        with self.assertRaises(ValueError) as exc:
+            run(self.config, "export")
+        self.assertEqual(str(exc.exception).count("Conflicting manual and APNotes"), 2)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_symlink_in_managed_tree_stops_before_install(self):
+        (self.site / "content/cs/link").symlink_to(self.vault)
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "Symlink"):
+            run(self.config, "export")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_unsafe_config_never_touches_checkout(self):
+        before = self.snapshot()
+        for value in (".", "../vault", "/tmp", ".git", "manual-content", "content/cs"):
+            with self.subTest(value=value):
+                self.config.hugo.images_dir = value
+                with self.assertRaises(ValueError):
+                    run(self.config, "export")
+                self.assertEqual(self.snapshot(), before)
+
+    def test_empty_export_rejected(self):
+        before = self.snapshot()
+        self.source.write_text("# private")
+        with self.assertRaisesRegex(ValueError, "empty publication"):
+            run(self.config, "export")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_mid_install_failure_restores_old_trees(self):
+        before = self.snapshot()
+        rename = Path.rename
+
+        def fail_once(path, target):
+            if target == self.site / "content/cs" and not any(
+                name.startswith(".tarang-backup-") for name in path.parts
+            ):
+                raise OSError("injected")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", fail_once), self.assertRaisesRegex(OSError, "injected"):
+            run(self.config, "export")
+        self.assertEqual(self.snapshot(), before)

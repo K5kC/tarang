@@ -477,13 +477,21 @@ def copy_markdown_files_using_hugo_section(
 ):
     outputs = {}
     owners = {}
+    conflicts = []
+
+    def register(path, owner):
+        try:
+            claim(owners, path, owner)
+        except ValueError as exc:
+            conflicts.append(str(exc))
+
     content = Path(hugo_content_dir)
     if content.is_symlink():
         raise ValueError("Symlink in managed path")
     # Fresh staging tree contains only the manual writer at this point.
     for manual in sorted(content.rglob("*")):
         if manual.is_file():
-            claim(owners, manual.relative_to(content), "manual")
+            register(manual.relative_to(content), "manual")
 
     slug_overrides = {}
     for link in sorted(reachable_links):
@@ -498,9 +506,11 @@ def copy_markdown_files_using_hugo_section(
         if relative_path(slug).name != slug:
             raise ValueError("Slug must be a single filename")
         path = section / (slug + ".md")
-        claim(owners, path, "APNotes")
+        register(path, "APNotes")
         outputs[file_path] = under(content, path)
 
+    if conflicts:
+        raise ValueError("\n".join(sorted(conflicts)))
     for file_path, new_path in outputs.items():
         convert_markdown_file_to_hugo_format(
             file_path,
