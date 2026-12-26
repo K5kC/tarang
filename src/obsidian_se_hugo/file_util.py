@@ -1,3 +1,4 @@
+from unicodedata import normalize
 import os
 import shutil
 import sys
@@ -57,23 +58,40 @@ def read_text_file(file_path: str) -> str:
     return markdown_text
 
 
-def create_file_name_to_path_dictionary(directory: str) -> dict[str, Path]:
-    """
-    Creates a dictionary with filenames as keys and their full paths as values.
+class FileIndex(dict[str, str]):
+    """Ignore unused private duplicates, but never guess which file to publish."""
 
-    Args:
-        directory: The starting directory to scan.
+    def __init__(self):
+        super().__init__()
+        self.ambiguous = set()
 
-    Returns:
-        A dictionary of filename to file path.
-    """
+    def __getitem__(self, key):
+        if key in self.ambiguous:
+            raise ValueError(f"Ambiguous vault basename: {key}")
+        path = super().__getitem__(key)
+        if Path(path).is_symlink():
+            raise ValueError("Symlink in vault source")
+        return path
 
-    file_dict = {}
-    for root, _, files in os.walk(directory):
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+
+def raise_walk_error(error):
+    raise error
+
+
+def create_file_name_to_path_dictionary(directory: str) -> FileIndex:
+    files_by_name = FileIndex()
+    seen = {}
+    for root, _, files in os.walk(directory, onerror=raise_walk_error):
         for file in files:
-            file_path = os.path.join(root, file)
-            file_dict[file] = file_path
-    return file_dict
+            key = normalize("NFC", file).casefold()
+            if key in seen:
+                files_by_name.ambiguous.update((seen[key], file))
+            seen[key] = file
+            files_by_name[file] = os.path.join(root, file)
+    return files_by_name
 
 
 KNOWN_ASSET_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".excalidraw")
@@ -119,26 +137,20 @@ def copy_assets(
     os.makedirs(regular_images_dir, exist_ok=True)
     os.makedirs(content_images_destination_dir, exist_ok=True)
 
-    image_dir = None
-    # Copy each asset from the list to the destination directory
-    for asset_filename in asset_file_names:
-        base_filename = os.path.basename(asset_filename)
-        if asset_filename.lower().endswith(".excalidraw"):
-            # as excalidraw file has markdown extension at end
-            # for now export to svg doesnt work properly, hence manually copying.
-            asset_filename = asset_filename + ".md"
-            base_filename = os.path.basename(asset_filename)
-            image_dir = excalidraw_dir
-        elif asset_filename.lower().endswith(".gif"):
-            # GIFs now go to regular images dir as no hugo post processing is done
-            image_dir = regular_images_dir
-        else:
-            image_dir = regular_images_dir
-
-        source_path = file_name_to_path_dict[asset_filename]
-        slugified_filename = slugify_filename(base_filename)
-        destination_path = os.path.join(image_dir, slugified_filename)
-        shutil.copy(source_path, destination_path)
+    targets = {}
+    for asset_filename in sorted(asset_file_names):
+        drawing = asset_filename.lower().endswith(".excalidraw")
+        name = asset_filename + ".md" if drawing else asset_filename
+        source = file_name_to_path_dict.get(name)
+        if not source:
+            raise ValueError(f"Missing asset: {name}")
+        folder = excalidraw_dir if drawing else regular_images_dir
+        target = Path(folder) / slugify_filename(os.path.basename(name))
+        if target in targets or target.exists() or target.is_symlink():
+            raise ValueError(f"Conflicting asset output: {target.name}")
+        targets[target] = source
+    for target, source in targets.items():
+        shutil.copy(source, target)
 
 
 def save_to_excalidraw_file(json_content, excalidraw_path):
@@ -199,7 +211,7 @@ def merge_folders(source_dir, dest_dir):
       source_dir: Path to the source directory (manual-content).
       dest_dir: Path to the destination directory (content).
     """
-    for root, dirs, files in os.walk(source_dir):
+    for root, dirs, files in os.walk(source_dir, onerror=raise_walk_error):
         # Construct relative path within destination directory
         relative_path = os.path.relpath(root, source_dir)
         dest_path = os.path.join(dest_dir, relative_path)

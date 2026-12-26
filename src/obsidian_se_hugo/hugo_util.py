@@ -1,3 +1,5 @@
+from pathlib import Path
+from .routes import claim, relative_path, under
 import logging
 import re
 import frontmatter
@@ -387,12 +389,7 @@ def convert_markdown_file_to_hugo_format(
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
 
-    if os.path.exists(output_file_path):
-        logging.warning(
-            f"Overwriting existing file (possible duplicate _index): {output_file_path}"
-        )
-
-    with open(output_file_path, "w", encoding="utf-8") as output_file:
+    with open(output_file_path, "x", encoding="utf-8") as output_file:
         # Manually serialize the front matter and content
         front_matter_str = frontmatter.dumps(post)
         output_file.write(front_matter_str)
@@ -478,34 +475,33 @@ def copy_markdown_files_using_hugo_section(
     file_name_to_alternate_link_dict: dict[str, str] = {},
     slug_strip_prefixes: dict[str, str] = {},
 ):
-    # Pre-pass: collect per-file slug overrides from frontmatter `slug` field
-    slug_overrides: dict[str, str] = {}
-    for link in reachable_links:
-        file_path = file_name_to_path_dict.get(link + ".md")
-        if not file_path:
-            continue
-        try:
-            post = frontmatter.load(file_path)
-            if post.metadata.get("slug"):
-                slug_overrides[link] = str(post.metadata["slug"])
-                logging.info(f"Slug override: {link} -> {slug_overrides[link]}")
-        except Exception:
-            pass
+    outputs = {}
+    owners = {}
+    content = Path(hugo_content_dir)
+    if content.is_symlink():
+        raise ValueError("Symlink in managed path")
+    # Fresh staging tree contains only the manual writer at this point.
+    for manual in sorted(content.rglob("*")):
+        if manual.is_file():
+            claim(owners, manual.relative_to(content), "manual")
 
-    for link in reachable_links:
-        logging.info(f"Converting ({link}) to hugo format")
+    slug_overrides = {}
+    for link in sorted(reachable_links):
         file_path = file_name_to_path_dict[link + ".md"]
-        notes_destination_dir = get_hugo_section(file_path)
-        if not notes_destination_dir:
-            # non publishable links
-            continue
-        if link in slug_overrides:
-            slug = slug_overrides[link]
-        else:
-            slug = slugify_filename(link)
-            slug = _strip_slug_prefix(slug, notes_destination_dir, slug_strip_prefixes)
-        new_file_name = slug + ".md"
-        new_path = os.path.join(hugo_content_dir, notes_destination_dir, new_file_name)
+        post = frontmatter.load(file_path)
+        if post.get("published") is not True:
+            raise ValueError("Refusing to plan a note without published: true")
+        section = relative_path(post.get("hugo_section"))
+        if post.get("slug") is not None:
+            slug_overrides[link] = str(post["slug"])
+        slug = resolve_slug(link, section.as_posix(), slug_strip_prefixes, slug_overrides)
+        if relative_path(slug).name != slug:
+            raise ValueError("Slug must be a single filename")
+        path = section / (slug + ".md")
+        claim(owners, path, "APNotes")
+        outputs[file_path] = under(content, path)
+
+    for file_path, new_path in outputs.items():
         convert_markdown_file_to_hugo_format(
             file_path,
             new_path,

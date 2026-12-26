@@ -52,3 +52,51 @@ class PublicationTests(unittest.TestCase):
         self.note("Private", "alternate_link: '  '", "private")
         with self.assertRaisesRegex(ValueError, "no alternate link"):
             grow_publish_list([public], create_file_name_to_path_dictionary(self.vault))
+
+    def render(self, names):
+        from obsidian_se_hugo.hugo_util import copy_markdown_files_using_hugo_section
+
+        copy_markdown_files_using_hugo_section(
+            names, str(self.root / "content"), create_file_name_to_path_dictionary(self.vault),
+            slug_strip_prefixes={"cs/java": "java-"},
+        )
+
+    def test_ambiguous_names_are_rejected_only_when_used(self):
+        self.note("Private", "published: false", "private")
+        self.note("Public", "published: true", "public")
+        (self.vault / "other").mkdir()
+        (self.vault / "other/private.md").write_text("other")
+        self.render(["Public"])
+        with self.assertRaisesRegex(ValueError, "Ambiguous vault basename"):
+            self.render(["Private"])
+
+    def test_owners_are_checked_before_emission(self):
+        for section, second, slug in [
+            ("cs/java", "cs/java", "queue"),
+            ("cs/problems/db", "cs/problems/algo", "java-queue"),
+            ("cs", "cs/java-queue", "_index"),
+        ]:
+            with self.subTest(section=section):
+                self.note("Java Queue", f"published: true\nhugo_section: {section}", "one")
+                self.note("Other", f"published: true\nhugo_section: {second}\nslug: {slug}", "two")
+                with self.assertRaisesRegex(ValueError, "Conflicting APNotes"):
+                    self.render(["Java Queue", "Other"])
+                self.assertFalse((self.root / "content").exists())
+
+    def test_manual_index_cannot_be_overwritten(self):
+        self.note("Public", "published: true\nslug: _index", "new")
+        owner = self.root / "content/cs/_index.md"
+        owner.parent.mkdir(parents=True)
+        owner.write_text("original")
+        with self.assertRaisesRegex(ValueError, "Conflicting manual and APNotes"):
+            self.render(["Public"])
+        self.assertEqual(owner.read_text(), "original")
+
+    def test_slug_and_section_cannot_escape_output(self):
+        for field in ("slug: ../outside", "slug: sub/note", "hugo_section: /escape",
+                      "hugo_section: cs/../../outside", "hugo_section: .git"):
+            with self.subTest(field=field):
+                self.note("Public", "published: true\n" + field, "public")
+                with self.assertRaises(ValueError):
+                    self.render(["Public"])
+                self.assertFalse((self.root / "content").exists())
