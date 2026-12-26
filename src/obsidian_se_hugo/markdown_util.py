@@ -3,7 +3,6 @@ from pathlib import Path
 import frontmatter
 import re
 from .hyperlink import Hyperlink
-import os
 from obsidian_se_hugo.constants import (
     wiki_link_pattern,
     code_block_pattern,
@@ -14,7 +13,7 @@ from obsidian_se_hugo.constants import (
 def is_published(file_path: str, publish_key: str = "published") -> bool:
     try:
         post = frontmatter.load(file_path)
-        return post.get(publish_key, False)
+        return post.get(publish_key) is True
     except Exception as e:
         logging.error(f"Error in reading file: {file_path} - {e}")
         raise e
@@ -38,16 +37,13 @@ def get_explicit_publish_list(
     return sorted(to_publish)
 
 
-def get_alternate_link_dict(origin: Path, publish_key: str = "published") -> list[str]:
+def get_alternate_link_dict(origin: Path, publish_key: str = "published") -> dict[str, str]:
     alternate_link = {}
     for file in origin.rglob("*.md"):
         post = frontmatter.load(file)
-        if "alternate_link" in post:
-            logging.info("Alternate link in: %s", str(file))
-            base_file_name = os.path.basename(file)
-            base_file_name_wo_ext, _ = os.path.splitext(base_file_name)
-            logging.info("TO PUBLISH: %s", str(file))
-            alternate_link[base_file_name_wo_ext] = post.get("alternate_link")
+        target = post.get("alternate_link")
+        if post.get(publish_key) is not True and isinstance(target, str) and target.strip():
+            alternate_link[file.stem] = target.strip()
     return alternate_link
 
 

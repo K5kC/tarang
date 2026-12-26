@@ -177,7 +177,6 @@ def replace_wikilinks_with_markdown_links(
 
         # handle non published links as external links
         if link in file_name_to_alternate_link_dict:
-            print(link)
             external_link = file_name_to_alternate_link_dict[link]
             return f"[{alias}]({external_link})"
 
@@ -343,6 +342,9 @@ def convert_markdown_file_to_hugo_format(
     slug_overrides: dict[str, str] = {},
 ) -> None:
     post = frontmatter.load(input_file_path)
+    # Check the exact post we emit, even if discovery or graph traversal was bypassed.
+    if post.get("published") is not True:
+        raise ValueError("Refusing to emit a note without published: true")
     try:
         change_front_matter(post, allowed_keys, input_file_path, file_name_to_path_dict)
     except Exception as e:

@@ -7,14 +7,16 @@ from .markdown_util import extract_wiki_links, get_alternate_link, is_published
 from .file_util import has_extension, read_text_file
 
 
-def get_outgoing_links(file_path: str) -> list[Hyperlink]:
+def get_outgoing_links(file_path: str) -> list[Hyperlink] | None:
+    """None means a fallback-only target. An empty list is a public leaf."""
     should_be_published = is_published(file_path)
-    if not should_be_published and not get_alternate_link(file_path):
+    if not should_be_published:
+        target = get_alternate_link(file_path)
+        if isinstance(target, str) and target.strip():
+            return None
         raise ValueError(
             f"File {file_path} should not be published and has no alternate link."
         )
-    elif not should_be_published:
-        return []
     markdown_text = read_text_file(file_path)
     wiki_links = extract_wiki_links(markdown_text)
     return wiki_links
@@ -22,7 +24,7 @@ def get_outgoing_links(file_path: str) -> list[Hyperlink]:
 
 def grow_publish_list(
     initial_explicit_publish_list: list[str], file_name_to_path_dict: dict[str, str]
-) -> tuple[set[str], set[str]]:
+) -> tuple[list[str], list[str]]:
     return bfs(initial_explicit_publish_list, file_name_to_path_dict)
 
 
@@ -40,11 +42,13 @@ def bfs(
             visited.add(node)
             base_file_name = os.path.basename(node)
             base_file_name_wo_ext, _ = os.path.splitext(base_file_name)
-            reachable_links.add(base_file_name_wo_ext)
             outgoing_links = get_outgoing_links(node)
+            if outgoing_links is None:
+                continue
+            reachable_links.add(base_file_name_wo_ext)
             neighbors = []
             for hyperlink in outgoing_links:
-                link = hyperlink.link
+                link = hyperlink.link.strip()
                 if link.lower().endswith(".puml"):
                     # PlantUML wrapper notes are not published; the embed is stripped at render time
                     continue
@@ -68,6 +72,6 @@ def bfs(
             # Here we add to the queue all adjacent nodes that haven't been visited
             queue.extend(neighbor for neighbor in neighbors if neighbor not in visited)
 
-    logging.info("Reachable Links: ", reachable_links)
-    logging.info("Reachable Assets: ", reachable_assets)
+    logging.info("Reachable links: %d", len(reachable_links))
+    logging.info("Reachable assets: %d", len(reachable_assets))
     return sorted(reachable_links), sorted(reachable_assets)
