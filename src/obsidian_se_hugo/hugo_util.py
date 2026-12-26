@@ -204,17 +204,11 @@ def replace_wikilinks_with_markdown_links(
             )
 
         if re.search(r"\.(png|jpg|jpeg|gif|svg|webp)$", link_slug, re.IGNORECASE):
-            # Determine the appropriate subdirectory based on file type
-            if link_slug.lower().endswith(".gif"):
-                # GIF files go to content images directory
-                return "[{}]({})".format(alias, "/images/content/" + link_slug)
-            else:
-                # Regular images go to regular subdirectory
-                from obsidian_se_hugo.file_util import REGULAR_IMAGES_SUBDIR
+            from obsidian_se_hugo.file_util import REGULAR_IMAGES_SUBDIR
 
-                return "[{}]({})".format(
-                    alias, f"/images/obsidian/{REGULAR_IMAGES_SUBDIR}/" + link_slug
-                )
+            return "[{}]({})".format(
+                alias, f"/images/obsidian/{REGULAR_IMAGES_SUBDIR}/" + link_slug
+            )
 
         if not link_slug:
             # Handle links like [[#header]]

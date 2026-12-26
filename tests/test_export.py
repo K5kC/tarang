@@ -57,6 +57,14 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((self.images / "regular/picture.png").read_bytes(), b"png")
         self.assertFalse((self.images / "old.png").exists())
 
+    def test_gif_embed_points_to_copied_regular_asset(self):
+        self.source.write_text(self.source.read_text() + " ![[Step One.GIF|First step]]")
+        (self.vault / "Step One.GIF").write_bytes(b"GIF89a")
+        run(self.config, "export")
+        page = (self.site / "content/cs/database/public.md").read_text()
+        self.assertIn("![First step](/images/obsidian/regular/step-one.gif)", page)
+        self.assertEqual((self.images / "regular/step-one.gif").read_bytes(), b"GIF89a")
+
     def test_late_failure_does_not_disturb_existing_content_or_assets(self):
         before = self.snapshot()
         self.source.write_text(self.source.read_text() + " ![[Missing.png]]")
