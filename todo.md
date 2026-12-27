@@ -11,6 +11,7 @@
 
 ## P1 · Review workflow
 
+- [ ] Remove the private `## Original Problem` section during the export and stop if any of it is left. The LeetCode notes in APNotes wait for this. See [the handoff](docs/HANDOFF_PRIVATE_SECTIONS.md).
 - [ ] Add note and section previews backed by the full ownership index. Keep unrelated content outside their write scope.
 - [ ] Reconcile route and asset manifests with Prabha after downstream transforms. Distinguish moved routes from deletes and check redirects.
 - [ ] Replace template packaging with verified dependencies and a reproducible test runner. Migrate callers to explicit export before changing the no-argument default.
