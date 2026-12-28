@@ -31,3 +31,9 @@ These explicit inspection commands leave the vault and checkout outputs untouche
 Tarang checks manual and APNotes ownership together, including inherited slug prefixes, explicit overrides, section indexes and the downstream flat problem namespace. It refuses empty exports, builds in a fresh temporary tree and replaces only configured post and image directories. Nested directories are covered by their parent and identical image directories are handled once. Files outside those roots are preserved. Files **inside** those roots are replaced, including obsolete pages and images.
 
 A failed installation attempts to restore previous directories. The multi-directory swap is not crash-atomic. Run only one exporter at a time. On interruption, inspect any `.tarang-backup-*` directory in the output checkout before retrying. Downstream operations have separate effects and recovery procedures.
+
+## Private problem references
+
+Use a single exact `## Original Problem` as the final level-two heading of a published note. Keep public references above it. Tarang excludes the heading and everything after it before discovering links and generating output. Nothing linked only there should enter the asset list. Other heading levels, changed case, added words, duplicate markers, later H1 or H2 headings and ambiguous unclosed fences stop the build. A literal heading inside a complete code fence is an example and stays public. The final staged Markdown check also covers manual inputs.
+
+This convention only controls Tarang. Keep originals in vault history until all other readers, previews and release environments have the same protection. Never paste private material into a code example. Review a small disposable export before enabling the convention in real notes.

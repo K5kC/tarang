@@ -1,4 +1,5 @@
 from pathlib import Path
+from .private_sections import strip_private_sections
 from .routes import claim, relative_path, under
 import logging
 import re
@@ -338,6 +339,7 @@ def convert_markdown_file_to_hugo_format(
     slug_overrides: dict[str, str] = {},
 ) -> None:
     post = frontmatter.load(input_file_path)
+    post.content = strip_private_sections(post.content, input_file_path)
     # Check the exact post we emit, even if discovery or graph traversal was bypassed.
     if post.get("published") is not True:
         raise ValueError("Refusing to emit a note without published: true")

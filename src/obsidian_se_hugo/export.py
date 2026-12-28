@@ -9,6 +9,7 @@ from pathlib import Path
 
 import frontmatter
 
+from .private_sections import strip_private_sections
 from .config import Config
 from .file_util import copy_assets, create_file_name_to_path_dictionary, merge_folders, raise_walk_error
 from .graph_util import grow_publish_list
@@ -107,6 +108,8 @@ def build(config: Config, layout: Layout, stage: Path) -> tuple[int, int]:
     )
     copy_assets(assets, stage / h.images_dir, stage / h.content_images_dir, files)
     for path in checked_files(stage):
+        if path.suffix.lower() == ".md":
+            strip_private_sections(path.read_text(encoding="utf-8"), path, staged=True)
         if not any(path.relative_to(stage).is_relative_to(tree) for tree in layout.trees):
             raise ValueError("Output outside configured managed directories")
     return len(notes), len(assets)

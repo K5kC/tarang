@@ -2,6 +2,7 @@ import logging
 import os
 from collections import deque
 
+from .private_sections import strip_private_sections
 from .hyperlink import Hyperlink
 from .markdown_util import extract_wiki_links, get_alternate_link, is_published
 from .file_util import has_extension, read_text_file
@@ -17,7 +18,7 @@ def get_outgoing_links(file_path: str) -> list[Hyperlink] | None:
         raise ValueError(
             f"File {file_path} should not be published and has no alternate link."
         )
-    markdown_text = read_text_file(file_path)
+    markdown_text = strip_private_sections(read_text_file(file_path), file_path)
     wiki_links = extract_wiki_links(markdown_text)
     return wiki_links
 

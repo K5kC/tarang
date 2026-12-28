@@ -135,3 +135,55 @@ class ExportTests(unittest.TestCase):
         self.assertNotIn(str(self.root), report)
         self.assertNotIn("hello", report)
         self.assertEqual(self.snapshot(), before)
+
+    def test_private_suffix_is_removed_before_discovery_and_conversion(self):
+        public = self.source.read_text() + "\n![[Shared.png]]\n"
+        (self.vault / "Shared.png").write_bytes(b"shared")
+        (self.vault / "Hidden.png").write_bytes(b"private-sentinel")
+        (self.vault / "Hidden.md").write_text("---\npublished: false\n---\nprivate-sentinel")
+        self.source.write_text(public)
+        run(self.config, "export")
+        expected = self.snapshot()
+        self.source.write_text(public + "\n## Original Problem\nprivate-sentinel\n"
+                               "### Examples\n[[Hidden]] ![[Hidden.png]] ![[Shared.png]]")
+        for mode in ("validate", "diff", "export"):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                run(self.config, mode)
+            self.assertNotIn("private-sentinel", out.getvalue())
+            self.assertEqual(self.snapshot(), expected)
+        self.assertEqual((self.images / "regular/shared.png").read_bytes(), b"shared")
+        self.assertFalse((self.images / "regular/hidden.png").exists())
+
+    def test_reserved_markers_fail_closed_before_installation(self):
+        public = self.source.read_text() + "\n"
+        marker = "## Original Problem"
+        before = self.snapshot()
+        for suffix in (
+            "## original problem", "### Original Problem", "# Original Problem",
+            "## Original Problem notes", "## Original  Problem", "##Original Problem",
+            "## My Original Problem", "## **Original Problem**", "> ## Original Problem",
+            marker + "\n" + marker, marker + "\n# Next", marker + "\n## Next",
+            "```py\n" + marker, "~~~~\n" + marker + "\n~~~",
+        ):
+            self.source.write_text(public + suffix + "\nprivate-sentinel")
+            for mode in ("validate", "diff", "export"):
+                with self.subTest(suffix=suffix, mode=mode):
+                    with self.assertRaisesRegex(ValueError, "Public.md") as exc:
+                        run(self.config, mode)
+                    self.assertNotIn("private-sentinel", str(exc.exception))
+                    self.assertEqual(self.snapshot(), before)
+
+    def test_manual_private_marker_stops_export(self):
+        self.manual.write_text("manual\n## Original Problem\nprivate-sentinel")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "_index.md"):
+            run(self.config, "export")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_closed_fences_are_literal_and_public_prefix_is_unchanged(self):
+        from obsidian_se_hugo.private_sections import strip_private_sections
+        for fence in ("```", "~~~~", "````"):
+            text = f"hello\r\n{fence}md\r\n## Original Problem\r\n{fence}\r\n"
+            self.assertEqual(strip_private_sections(text, self.source, staged=True), text)
+            self.assertEqual(strip_private_sections(
+                text + "## Original Problem\r\nprivate-sentinel", self.source), text)
