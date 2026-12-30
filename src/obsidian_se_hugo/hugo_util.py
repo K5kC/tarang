@@ -4,7 +4,7 @@ from .routes import claim, relative_path, under
 import logging
 import re
 import frontmatter
-from datetime import datetime
+from datetime import date, datetime
 import os
 from obsidian_se_hugo.markdown_util import (
     extract_single_wiki_link,
@@ -41,12 +41,21 @@ topic_to_category = {
 }
 
 
-def convert_date_to_iso(date_val: str | datetime) -> str:
-    # If already a datetime object, use it directly
-    if isinstance(date_val, datetime):
+def convert_date_to_iso(date_val: str | date) -> str:
+    """YAML dates without a time start at midnight in the export."""
+    if isinstance(date_val, date):  # Includes datetime.
         dt = date_val
     else:
-        dt = datetime.strptime(date_val, "%Y-%m-%d %H:%M")
+        if not isinstance(date_val, str):
+            raise ValueError("Unsupported frontmatter date format")
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
+            try:
+                dt = datetime.strptime(date_val, fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            raise ValueError("Unsupported frontmatter date format")
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

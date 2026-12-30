@@ -2,6 +2,8 @@
 
 ## P0 · Release blockers
 
+- [x] Support date-only YAML metadata at midnight, including quoted dates and timestamps with seconds. Preserve minute timestamps and reject malformed dates. Covered by synthetic frontmatter tests.
+
 - [x] Require a boolean publication flag at discovery, graph traversal and emission. Keep fallback-only targets private.
 - [x] Validate managed roots, ambiguous source names, manual writers and flattened problem paths. Stage exports and test rollback.
 - [x] Add explicit doctor, validate and raw diff commands plus isolated regression tests.
